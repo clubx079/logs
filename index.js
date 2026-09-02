@@ -12,6 +12,7 @@
 //       node index.js --once --dry-run   (build + print, never send)
 
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { readUsage } from './lib/usageDb.js';
 import { buildReport } from './lib/report.js';
 
@@ -44,6 +45,8 @@ const APPS = [
   { name: 'Casa Libre', base: env.CASALIBRE_AIROBASE_URL, key: env.CASALIBRE_AIROBASE_KEY },
 ].filter((a) => a.base && a.key);
 
+let lastRun = null; // last report summary, surfaced on the health endpoint
+
 async function runOnce() {
   if (!APPS.length) { console.error('[monitor] No DBs configured. Set DEELMAP_AIROBASE_URL/KEY and/or CASALIBRE_AIROBASE_URL/KEY.'); return; }
 
@@ -58,6 +61,7 @@ async function runOnce() {
   }
 
   const report = buildReport({ apps, hours: HOURS, generatedAt: new Date().toISOString() });
+  lastRun = { at: new Date().toISOString(), windowHours: HOURS, totalCalls: report.grandTotal, subject: report.subject };
   console.log('\n' + report.text);
 
   if (!TO) { console.log('[monitor] API_USAGE_NOTIFY_EMAIL not set → email skipped (console only).'); return; }
@@ -76,6 +80,22 @@ async function runOnce() {
 if (ONCE) {
   runOnce().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });
 } else {
+  // Health server — hosting platforms (AiroBase/Railway) wait for a bound port
+  // before marking the app "ready". This worker has no web UI, so we expose a
+  // minimal status endpoint; the hourly loop runs independently alongside it.
+  const PORT = Number(process.env.PORT) || 3000;
+  createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      ok: true,
+      service: 'api-usage-monitor',
+      windowHours: HOURS,
+      email: TO || null,
+      apps: APPS.map((a) => a.name),
+      lastRun,
+    }));
+  }).listen(PORT, () => console.log(`[monitor] health server listening on :${PORT}`));
+
   console.log(`[monitor] starting — window=${HOURS}h, email=${TO || '(disabled)'}, apps=${APPS.map((a) => a.name).join('+') || 'none'}`);
   runOnce();
   setInterval(runOnce, HOURS * 3600 * 1000);
