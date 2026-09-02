@@ -1,0 +1,16 @@
+{
+  "name": "api-usage-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hourly Google API (Vision + Places + Geocoding) usage monitor for DeelMap + Casa Libre. Emails omar@airosofts.com a per-hour call-count report.",
+  "scripts": {
+    "once": "node index.js --once",
+    "start": "node index.js",
+    "dry": "node index.js --once --dry-run"
+  },
+  "dependencies": {
+    "@google-cloud/monitoring": "^4.1.0",
+    "resend": "^4.5.1"
+  }
+}
