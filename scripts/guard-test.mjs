@@ -32,13 +32,14 @@ patched = []; globalThis.fetch = fakeFetch([{ id: 2 }]);
   ok('moss → site_key=mosshomesolutions', patched.some((p) => p.url.includes('site_key=eq.mosshomesolutions')));
 }
 
-// 3: reiamerica → ALERT ONLY (watched, but no schedule to disable → no PATCH)
-patched = []; globalThis.fetch = fakeFetch();
+// 3: reiamerica → now killed via website_scrape_schedules control row (site_key=reiamerica)
+patched = []; globalThis.fetch = fakeFetch([{ id: 3 }]);
 {
   const a = await detectAndKill({ app: 'DeelMap', base, key, hours: 1, perHourThreshold: 400, autokill: true,
     byApiSource: [{ api: 'vision', source: 'reiamerica', calls: 9999 }] });
-  ok('reiamerica flagged as alert-only', a.length === 1 && a[0].killable === false && a[0].killed === false);
-  ok('reiamerica → no PATCH (guarded elsewhere)', patched.length === 0);
+  ok('reiamerica killed via schedule', a[0]?.killed === true && a[0]?.mode === 'schedule');
+  ok('PATCH → site_key=eq.reiamerica mode=disabled',
+    patched.some((p) => p.method === 'PATCH' && p.url.includes('website_scrape_schedules') && p.url.includes('site_key=eq.reiamerica') && (p.body || '').includes('"mode":"disabled"')));
 }
 
 // 4: DeelMap non-scraper source (import) ignored entirely
