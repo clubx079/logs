@@ -67,26 +67,28 @@ async function runOnce() {
     }
   }
 
-  // Cost-spike detection + auto-kill on the DeelMap scrapers. A --dry-run
-  // detects and reports but never disables anything.
+  // Cost-spike detection + auto-kill across BOTH apps (DeelMap + Casa Libre).
+  // A --dry-run detects and reports but never disables anything.
   let alerts = [];
-  const deelmap = APPS.find((a) => a.name === 'DeelMap');
-  const deelmapData = apps.find((a) => a.name === 'DeelMap')?.data;
-  if (deelmap && deelmapData && !deelmapData.error && Array.isArray(deelmapData.byApiSource)) {
+  for (const a of APPS) {
+    const d = apps.find((x) => x.name === a.name)?.data;
+    if (!d || d.error || !Array.isArray(d.byApiSource)) continue;
     try {
-      alerts = await detectAndKill({
-        base: deelmap.base,
-        key: deelmap.key,
-        byApiSource: deelmapData.byApiSource,
+      const found = await detectAndKill({
+        app: a.name,
+        base: a.base,
+        key: a.key,
+        byApiSource: d.byApiSource,
         perHourThreshold: SPIKE_PER_HOUR,
         hours: HOURS,
         autokill: AUTOKILL && !DRY,
       });
-      if (alerts.length) console.error(`[monitor] COST SPIKE — ${alerts.map((a) => `${a.source}=${a.calls}${a.killed ? '(killed)' : ''}`).join(', ')}`);
+      alerts.push(...found);
     } catch (e) {
-      console.error('[monitor] spike guard failed (non-blocking):', e.message);
+      console.error(`[monitor] spike guard failed for ${a.name} (non-blocking):`, e.message);
     }
   }
+  if (alerts.length) console.error(`[monitor] COST SPIKE — ${alerts.map((a) => `${a.app}:${a.source}=${a.calls}${a.killed ? '(killed)' : a.killable ? '' : '(alert)'}`).join(', ')}`);
 
   const report = buildReport({ apps, hours: HOURS, generatedAt: new Date().toISOString(), alerts });
   lastRun = { at: new Date().toISOString(), windowHours: HOURS, totalCalls: report.grandTotal, subject: report.subject, alerts };

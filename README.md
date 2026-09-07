@@ -47,22 +47,28 @@ and `casa-libre-adminPortal`). New rows start appearing as calls are made.
 
 ## Cost-spike auto-kill (circuit breaker)
 
-Each run, per DeelMap **scraper** source, the monitor sums billable calls
-(vision + geocoding + places). If a source crosses
-`API_USAGE_SPIKE_CALLS_PER_HOUR × window`, the monitor:
+Each run, per **scraper** source in **both** apps, the monitor sums billable
+calls (vision + geocoding + places). If a source crosses
+`API_USAGE_SPIKE_CALLS_PER_HOUR × window`, it raises a **red "COST SPIKE"** email
+and auto-disables the source — the kill mechanism differs per app:
 
-1. sets that scraper's `website_scrape_schedules.mode = 'disabled'`, and
-2. sends a **red "COST SPIKE"** email naming the source, the count, and that it
-   was killed.
+- **DeelMap website scrapers** (offmarketdeck, sevenminutes, reidailydeals, bbrh,
+  rfphomes, rapidfireinvestments, moss) → sets `website_scrape_schedules.mode = 'disabled'`.
+  The scrapers' in-run circuit breaker honours this (re-checked ~every 60s), so a
+  run already in flight halts too. (moss's usage source `moss` maps to schedule
+  key `mosshomesolutions`.)
+- **DeelMap `reiamerica`** → **alert only**: it has no `website_scrape_schedules`
+  row, but it is already dedup-guarded and capped by the in-run circuit breaker,
+  so the spike is surfaced without an auto-disable.
+- **Casa Libre** (remax, habitamia, aurora, century21, inmob123, onbienesraices,
+  raices, tulugar, …) → sets `scrape_sources.cron_enabled = false` (its `/api/cron`
+  skips sources unless `cron_enabled=true AND is_active=true`).
 
-The scrapers' own in-run circuit breaker honours `mode='disabled'` (re-checked
-~every 60s), so a run already in flight halts too — not just future runs. Only
-the 7 known scraper sources are watched (moss's usage source `moss` maps to its
-schedule key `mosshomesolutions`); non-scraper sources (import/manual/frontend)
-are never auto-killed.
+Non-scraper sources (import/manual/frontend) are never auto-killed.
 
-**Re-enable a killed scraper** by setting its `website_scrape_schedules.mode`
-back to `live` — only after confirming the cache is healthy.
+**Re-enable** — DeelMap: set `website_scrape_schedules.mode` back to `live`;
+Casa Libre: set `scrape_sources.cron_enabled = true` — only after confirming the
+cache is healthy.
 
 ## Run
 
