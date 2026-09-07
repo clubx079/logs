@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { readUsage } from './lib/usageDb.js';
 import { buildReport } from './lib/report.js';
+import { detectAndKill } from './lib/guard.js';
 
 // --- minimal .env loader (no dependency) ---
 function loadDotEnv() {
@@ -40,6 +41,12 @@ const HOURS = Math.min(Math.max(parseFloat(env.API_USAGE_WINDOW_HOURS || '1') ||
 const TO = (env.API_USAGE_NOTIFY_EMAIL || '').trim();
 const FROM = env.API_USAGE_EMAIL_FROM || 'API Usage Monitor <notifications@deelmap.com>';
 
+// Cost-spike auto-kill: if a DeelMap scraper source exceeds this many billable
+// calls per hour (scaled by the window), disable its schedule. Default ON; a
+// --dry-run never writes. Tune the threshold or set API_USAGE_AUTOKILL=false.
+const SPIKE_PER_HOUR = Math.max(1, parseFloat(env.API_USAGE_SPIKE_CALLS_PER_HOUR || '400') || 400);
+const AUTOKILL = env.API_USAGE_AUTOKILL !== 'false';
+
 const APPS = [
   { name: 'DeelMap', base: env.DEELMAP_AIROBASE_URL, key: env.DEELMAP_AIROBASE_KEY },
   { name: 'Casa Libre', base: env.CASALIBRE_AIROBASE_URL, key: env.CASALIBRE_AIROBASE_KEY },
@@ -60,8 +67,29 @@ async function runOnce() {
     }
   }
 
-  const report = buildReport({ apps, hours: HOURS, generatedAt: new Date().toISOString() });
-  lastRun = { at: new Date().toISOString(), windowHours: HOURS, totalCalls: report.grandTotal, subject: report.subject };
+  // Cost-spike detection + auto-kill on the DeelMap scrapers. A --dry-run
+  // detects and reports but never disables anything.
+  let alerts = [];
+  const deelmap = APPS.find((a) => a.name === 'DeelMap');
+  const deelmapData = apps.find((a) => a.name === 'DeelMap')?.data;
+  if (deelmap && deelmapData && !deelmapData.error && Array.isArray(deelmapData.byApiSource)) {
+    try {
+      alerts = await detectAndKill({
+        base: deelmap.base,
+        key: deelmap.key,
+        byApiSource: deelmapData.byApiSource,
+        perHourThreshold: SPIKE_PER_HOUR,
+        hours: HOURS,
+        autokill: AUTOKILL && !DRY,
+      });
+      if (alerts.length) console.error(`[monitor] COST SPIKE — ${alerts.map((a) => `${a.source}=${a.calls}${a.killed ? '(killed)' : ''}`).join(', ')}`);
+    } catch (e) {
+      console.error('[monitor] spike guard failed (non-blocking):', e.message);
+    }
+  }
+
+  const report = buildReport({ apps, hours: HOURS, generatedAt: new Date().toISOString(), alerts });
+  lastRun = { at: new Date().toISOString(), windowHours: HOURS, totalCalls: report.grandTotal, subject: report.subject, alerts };
   console.log('\n' + report.text);
 
   if (!TO) { console.log('[monitor] API_USAGE_NOTIFY_EMAIL not set → email skipped (console only).'); return; }

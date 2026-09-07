@@ -42,6 +42,27 @@ and `casa-libre-adminPortal`). New rows start appearing as calls are made.
 | `RESEND_API_KEY` | Resend key (email transport). |
 | `DEELMAP_AIROBASE_URL` / `DEELMAP_AIROBASE_KEY` | DeelMap DB (service key). |
 | `CASALIBRE_AIROBASE_URL` / `CASALIBRE_AIROBASE_KEY` | Casa Libre DB (service key). |
+| `API_USAGE_SPIKE_CALLS_PER_HOUR` | Cost-spike threshold **per hour** (scaled by the window). Default `400`. A DeelMap scraper source above this is flagged. |
+| `API_USAGE_AUTOKILL` | `true` (default) = auto-disable a spiking scraper's schedule. Set `false` to alert only (no kill). A `--dry-run` never writes regardless. |
+
+## Cost-spike auto-kill (circuit breaker)
+
+Each run, per DeelMap **scraper** source, the monitor sums billable calls
+(vision + geocoding + places). If a source crosses
+`API_USAGE_SPIKE_CALLS_PER_HOUR × window`, the monitor:
+
+1. sets that scraper's `website_scrape_schedules.mode = 'disabled'`, and
+2. sends a **red "COST SPIKE"** email naming the source, the count, and that it
+   was killed.
+
+The scrapers' own in-run circuit breaker honours `mode='disabled'` (re-checked
+~every 60s), so a run already in flight halts too — not just future runs. Only
+the 7 known scraper sources are watched (moss's usage source `moss` maps to its
+schedule key `mosshomesolutions`); non-scraper sources (import/manual/frontend)
+are never auto-killed.
+
+**Re-enable a killed scraper** by setting its `website_scrape_schedules.mode`
+back to `live` — only after confirming the cache is healthy.
 
 ## Run
 
