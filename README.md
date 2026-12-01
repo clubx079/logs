@@ -41,8 +41,9 @@ and `casa-libre-adminPortal`). New rows start appearing as calls are made.
 | `API_USAGE_EMAIL_FROM` | Sender — a Resend-verified domain (`deelmap.com`). |
 | `RESEND_API_KEY` | Resend key (email transport). |
 | `DEELMAP_AIROBASE_URL` / `DEELMAP_AIROBASE_KEY` | DeelMap DB (service key). |
-| `CASALIBRE_AIROBASE_URL` / `CASALIBRE_AIROBASE_KEY` | Casa Libre DB (service key). |
-| `API_USAGE_SPIKE_CALLS_PER_HOUR` | Cost-spike threshold **per hour** (scaled by the window). Default `400`. A DeelMap scraper source above this is flagged. |
+| `CASALIBRE_AIROBASE_URL` / `CASALIBRE_AIROBASE_KEY` | Casa Libre Paraguay DB (service key). |
+| `CASALIBRE_BO_AIROBASE_URL` / `_KEY`, `CASALIBRE_UY_…`, `CASALIBRE_VE_…`, `CASALIBRE_SV_…` | The other Casa Libre country DBs (optional; each one set is watched and its spiking scraper switched off in that same DB). |
+| `API_USAGE_SPIKE_CALLS_PER_HOUR` | Cost-spike threshold **per hour** (scaled by the window). Default `1000`. A DeelMap scraper source above this is flagged. |
 | `API_USAGE_AUTOKILL` | `true` (default) = auto-disable a spiking scraper's schedule. Set `false` to alert only (no kill). A `--dry-run` never writes regardless. |
 
 ## Cost-spike auto-kill (circuit breaker)

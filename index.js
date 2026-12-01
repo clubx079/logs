@@ -44,12 +44,17 @@ const FROM = env.API_USAGE_EMAIL_FROM || 'API Usage Monitor <notifications@deelm
 // Cost-spike auto-kill: if a DeelMap scraper source exceeds this many billable
 // calls per hour (scaled by the window), disable its schedule. Default ON; a
 // --dry-run never writes. Tune the threshold or set API_USAGE_AUTOKILL=false.
-const SPIKE_PER_HOUR = Math.max(1, parseFloat(env.API_USAGE_SPIKE_CALLS_PER_HOUR || '400') || 400);
+const SPIKE_PER_HOUR = Math.max(1, parseFloat(env.API_USAGE_SPIKE_CALLS_PER_HOUR || '1000') || 1000);
 const AUTOKILL = env.API_USAGE_AUTOKILL !== 'false';
 
+// Casa Libre has one DB per country (2026-12-01): each country's scrapers log their usage in
+// their own DB, and a spike is switched off in that same DB. CASALIBRE_AIROBASE_URL/KEY = Paraguay
+// (as before); CASALIBRE_<BO|UY|VE|SV>_AIROBASE_URL/KEY add the other countries when set.
+const CL_COUNTRIES = ['BO', 'UY', 'VE', 'SV'];
 const APPS = [
-  { name: 'DeelMap', base: env.DEELMAP_AIROBASE_URL, key: env.DEELMAP_AIROBASE_KEY },
-  { name: 'Casa Libre', base: env.CASALIBRE_AIROBASE_URL, key: env.CASALIBRE_AIROBASE_KEY },
+  { name: 'DeelMap', app: 'DeelMap', base: env.DEELMAP_AIROBASE_URL, key: env.DEELMAP_AIROBASE_KEY },
+  { name: 'Casa Libre', app: 'Casa Libre', base: env.CASALIBRE_AIROBASE_URL, key: env.CASALIBRE_AIROBASE_KEY },
+  ...CL_COUNTRIES.map((cc) => ({ name: `Casa Libre ${cc}`, app: 'Casa Libre', base: env[`CASALIBRE_${cc}_AIROBASE_URL`], key: env[`CASALIBRE_${cc}_AIROBASE_KEY`] })),
 ].filter((a) => a.base && a.key);
 
 let lastRun = null; // last report summary, surfaced on the health endpoint
@@ -75,7 +80,7 @@ async function runOnce() {
     if (!d || d.error || !Array.isArray(d.byApiSource)) continue;
     try {
       const found = await detectAndKill({
-        app: a.name,
+        app: a.app || a.name,
         base: a.base,
         key: a.key,
         byApiSource: d.byApiSource,
@@ -83,7 +88,7 @@ async function runOnce() {
         hours: HOURS,
         autokill: AUTOKILL && !DRY,
       });
-      alerts.push(...found);
+      alerts.push(...found.map((f) => ({ ...f, app: a.name })));
     } catch (e) {
       console.error(`[monitor] spike guard failed for ${a.name} (non-blocking):`, e.message);
     }
