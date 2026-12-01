@@ -44,7 +44,7 @@ const FROM = env.API_USAGE_EMAIL_FROM || 'API Usage Monitor <notifications@deelm
 // Cost-spike auto-kill: if a DeelMap scraper source exceeds this many billable
 // calls per hour (scaled by the window), disable its schedule. Default ON; a
 // --dry-run never writes. Tune the threshold or set API_USAGE_AUTOKILL=false.
-const SPIKE_PER_HOUR = Math.max(1, parseFloat(env.API_USAGE_SPIKE_CALLS_PER_HOUR || '1000') || 1000);
+const SPIKE_PER_HOUR = Math.max(1, parseFloat(env.API_USAGE_SPIKE_CALLS_PER_HOUR || '3000') || 3000);
 const AUTOKILL = env.API_USAGE_AUTOKILL !== 'false';
 
 // Casa Libre has one DB per country (2026-12-01): each country's scrapers log their usage in
