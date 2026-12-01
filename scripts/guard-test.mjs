@@ -50,14 +50,14 @@ patched = []; globalThis.fetch = fakeFetch();
   ok('DeelMap non-scraper source ignored', a.length === 0 && patched.length === 0);
 }
 
-// 5: Casa Libre source over threshold → killed via scrape_sources.cron_enabled=false
+// 5: Casa Libre source over threshold → PAUSED until the next daily run (config.cost_guard.until), never switched off
 patched = []; globalThis.fetch = fakeFetch([{ id: 5 }]);
 {
   const a = await detectAndKill({ app: 'Casa Libre', base, key, hours: 1, perHourThreshold: 400, autokill: true,
     byApiSource: [{ api: 'vision', source: 'remax', calls: 5000 }] });
   ok('Casa Libre remax killed via source flag', a[0]?.killed === true && a[0]?.mode === 'source-flag');
-  ok('PATCH → scrape_sources key=remax cron_enabled=false',
-    patched.some((p) => p.method === 'PATCH' && p.url.includes('scrape_sources') && p.url.includes('key=eq.remax') && (p.body || '').includes('"cron_enabled":false')));
+  ok('PATCH → scrape_sources key=remax config.cost_guard.until (paused, not switched off)',
+    patched.some((p) => p.method === 'PATCH' && p.url.includes('scrape_sources') && p.url.includes('key=eq.remax') && (p.body || '').includes('"cost_guard"') && (p.body || '').includes('"until"') && !(p.body || '').includes('cron_enabled')));
 }
 
 // 6: dry-run (autokill=false) → alert but NO write, either app
